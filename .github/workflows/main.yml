@@ -188,10 +188,6 @@ jobs:
           if [ -z "$VERSION" ]; then
             echo "::error::no version for the Maven publish step"; exit 1
           fi
-          set -euo pipefail
-          if [ -z "$VERSION" ]; then
-            echo "::error::no version for the Maven publish step"; exit 1
-          fi
           if [[ "$VERSION" == *-SNAPSHOT ]]; then
             echo "------- Maven Deploy snapshot $VERSION to the Central snapshot repository -------"
             mvn -B -e -f pom.xml clean deploy --settings maven-settings.xml
@@ -214,9 +210,6 @@ jobs:
           name: form-release
           path: target/*.lex
 
-  # LDEV-6695: publish every final, ALPHA, BETA and RC build as a GitHub release with its .lex files attached,
-  # so ext.lucee.org can redirect downloads to GitHub releases (LDEV-6511). -SNAPSHOT builds get no GitHub release.
-  # Separate job, so a failure here never blocks the Maven Central deploy.
       # everything the S3 upload needs: full and lite .lex plus the flattened POM
       - name: Upload artifact for S3
         if: success()
@@ -227,6 +220,10 @@ jobs:
           path: |
             target/*.lex
             .flattened-pom.xml
+
+  # LDEV-6695: publish every final, ALPHA, BETA and RC build as a GitHub release with its .lex files attached,
+  # so ext.lucee.org can redirect downloads to GitHub releases (LDEV-6511). -SNAPSHOT builds get no GitHub release.
+  # Separate job, so a failure here never blocks the Maven Central deploy.
 
   # Pre-releases (RC, BETA, ALPHA) are published only here, not to Maven Central.
   # SNAPSHOTs may still go to the Central snapshot repository; finals may go to Central releases.
