@@ -188,6 +188,10 @@ jobs:
           if [ -z "$VERSION" ]; then
             echo "::error::no version for the Maven publish step"; exit 1
           fi
+          set -euo pipefail
+          if [ -z "$VERSION" ]; then
+            echo "::error::no version for the Maven publish step"; exit 1
+          fi
           if [[ "$VERSION" == *-SNAPSHOT ]]; then
             echo "------- Maven Deploy snapshot $VERSION to the Central snapshot repository -------"
             mvn -B -e -f pom.xml clean deploy --settings maven-settings.xml
@@ -213,6 +217,27 @@ jobs:
   # LDEV-6695: publish every final, ALPHA, BETA and RC build as a GitHub release with its .lex files attached,
   # so ext.lucee.org can redirect downloads to GitHub releases (LDEV-6511). -SNAPSHOT builds get no GitHub release.
   # Separate job, so a failure here never blocks the Maven Central deploy.
+      # everything the S3 upload needs: full and lite .lex plus the flattened POM
+      - name: Upload artifact for S3
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: form-s3
+          include-hidden-files: true
+          path: |
+            target/*.lex
+            .flattened-pom.xml
+
+  # Pre-releases (RC, BETA, ALPHA) are published only here, not to Maven Central.
+  # SNAPSHOTs may still go to the Central snapshot repository; finals may go to Central releases.
+  s3:
+    needs: [setup, deploy]
+    if: always() && needs.deploy.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    uses: lucee/lucee/.github/workflows/extension-s3-upload.yml@7.1
+    with:
+      artifact-name: form-s3
+      version: ${{ needs.setup.outputs.version }}
+    secrets: inherit
   github-release:
     runs-on: ubuntu-latest
     timeout-minutes: 10
